@@ -6,13 +6,14 @@ import { readFile } from "node:fs/promises";
 const indexHtml = await readFile(new URL("./index.html", import.meta.url), "utf8");
 const gameHtml = await readFile(new URL("./game.html", import.meta.url), "utf8");
 
-test("main page protects the direct Porsche game with password then passkey", () => {
+test("main page sends the test password to the server and retains passkey login", () => {
   assert.match(indexHtml, /id="testSiteButton"[^>]*>TEST<\/button>/);
   assert.match(indexHtml, /function startPorscheMiniGame\(\)/);
   assert.match(indexHtml, /name:"Porsche 911 Carrera"/);
   assert.match(indexHtml, /localStorage\.setItem\("carstudioGameCar",JSON\.stringify\(porsche\)\)/);
   assert.match(indexHtml, /location\.href="\/game\.html"/);
-  assert.match(indexHtml, /testPasswordHash="34a1f239090ea33fc9f6458e3d49c41b1dba5bdfafe7fcc0aa33a384cec9c79d"/);
+  assert.match(indexHtml, /fetch\("\/api\/test-access", \{/);
+  assert.doesNotMatch(indexHtml, /testPasswordHash|hashTestPassword/);
   assert.match(indexHtml, /authenticatorAttachment:"platform"/);
   assert.match(indexHtml, /authenticateTestPasskey/);
   assert.doesNotMatch(indexHtml, /test-vehicle-dye\.pages\.dev/);

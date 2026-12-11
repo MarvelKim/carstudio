@@ -851,12 +851,10 @@
     let selectedPlayerName = "";
     let showingEnhancedImage = false;
     let aiLoadingTimer = null;
-    const testPasswordHash="e2e0bb3eef060beea7221215ef3da6bc09bb44d4ee6f6fdb37c821c347910eb1";
     const testPasskeyStorageKey="carstudioTestPasskeyId";
     const canUseTestPasskey=()=>window.isSecureContext&&window.PublicKeyCredential&&navigator.credentials;
     const encodePasskeyId=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
     const decodePasskeyId=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),character=>character.charCodeAt(0));
-    async function hashTestPassword(value){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("")}
     function openTestAccess(){testAccessPassword.value="";testAccessError.textContent="";testAccessModal.hidden=false;requestAnimationFrame(()=>testAccessPassword.focus())}
     function closeTestAccess(){testAccessModal.hidden=true;testAccessPassword.value="";testAccessError.textContent="";testSiteButton.focus()}
     async function registerTestPasskey(){if(!canUseTestPasskey()||localStorage.getItem(testPasskeyStorageKey))return;const credential=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:"Car Studio"},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:"test-driver",displayName:"Test Driver"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],timeout:60000,authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"preferred",userVerification:"required"},attestation:"none"}});if(credential)localStorage.setItem(testPasskeyStorageKey,encodePasskeyId(credential.rawId))}
@@ -1242,7 +1240,39 @@
     testSiteButton.addEventListener("click", openTestSite);
     testAccessCancel.addEventListener("click", closeTestAccess);
     testAccessModal.addEventListener("click",event=>{if(event.target===testAccessModal)closeTestAccess()});
-    testAccessForm.addEventListener("submit",async event=>{event.preventDefault();testAccessError.textContent="";if(await hashTestPassword(testAccessPassword.value)!==testPasswordHash){testAccessError.textContent="비밀번호가 올바르지 않습니다.";testAccessPassword.select();return}if(canUseTestPasskey()&&!localStorage.getItem(testPasskeyStorageKey)){testAccessError.textContent="지문 또는 생체인증을 등록해 주세요.";try{await registerTestPasskey()}catch(error){/* 등록을 취소해도 비밀번호 접속은 허용한다. */}}startPorscheMiniGame()});
+    testAccessForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submitButton = testAccessForm.querySelector('button[type="submit"]');
+      if (submitButton.disabled) return;
+
+      submitButton.disabled = true;
+      testAccessError.textContent = "";
+      try {
+        const response = await fetch("/api/test-access", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: testAccessPassword.value }),
+          cache: "no-store"
+        });
+        if (testAccessModal.hidden) return;
+        if (response.status === 401) {
+          testAccessError.textContent = "비밀번호가 올바르지 않습니다.";
+          testAccessPassword.select();
+          return;
+        }
+        if (!response.ok || (await response.json()).ok !== true) throw new Error("Test login unavailable");
+        testAccessPassword.value = "";
+        if (canUseTestPasskey() && !localStorage.getItem(testPasskeyStorageKey)) {
+          testAccessError.textContent = "지문 또는 생체인증을 등록해 주세요.";
+          try { await registerTestPasskey(); } catch (_) {}
+        }
+        startPorscheMiniGame();
+      } catch {
+        if (!testAccessModal.hidden) testAccessError.textContent = "로그인 서버에 연결할 수 없습니다.";
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
